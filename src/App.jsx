@@ -1,23 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Download, Search, Pencil, Trash2, LogOut, LayoutList, BarChart3, X, Wallet, TrendingUp, TrendingDown } from "lucide-react";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, PieChart, Pie, Cell, Legend } from "recharts";
-import { initializeApp } from "firebase/app";
+import { auth, db } from "./firebase";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from "firebase/auth";
 import { getFirestore, collection, onSnapshot, setDoc, deleteDoc, doc } from "firebase/firestore";
 
 /* ====== TEMPEL firebaseConfig ANDA DI SINI (Firebase Console > Project settings > Your apps > Web) ====== */
-const firebaseConfig = {
-  apiKey: "ISI_API_KEY",
-  authDomain: "ISI.firebaseapp.com",
-  projectId: "ISI",
-  storageBucket: "ISI.appspot.com",
-  messagingSenderId: "ISI",
-  appId: "ISI",
-};
-/* Selama masih "ISI_...", aplikasi berjalan dalam mode demo lokal (localStorage). */
-
-const CLOUD = !firebaseConfig.apiKey.startsWith("ISI");
-const fb = CLOUD ? (() => { const a = initializeApp(firebaseConfig); return { auth: getAuth(a), db: getFirestore(a) }; })() : null;
+const CLOUD = true;
+const fb = { auth, db };
 
 const C = { lilac: "#F6F3FF", cream: "#FFFDF9", orange: "#FFB067", ink: "#2D2A32" };
 const BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
@@ -42,6 +32,19 @@ const CatLogo = ({ size = 40 }) => (
     <circle cx="24" cy="34" r="2.6" fill={C.ink} /><circle cx="40" cy="34" r="2.6" fill={C.ink} />
     <path d="M29 41 Q32 44 35 41" stroke={C.ink} strokeWidth="2" fill="none" strokeLinecap="round" />
     <path d="M12 38 H4 M12 42 L5 45 M52 38 H60 M52 42 L59 45" stroke={C.ink} strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+/* Maskot kecil untuk dekorasi dashboard */
+const CatMascot = ({ size = 76 }) => (
+  <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+    <ellipse cx="50" cy="84" rx="31" ry="7" fill="#D9CFF0" opacity=".55" />
+    <path d="M20 45 L25 13 L45 31 Q50 29 55 31 L75 13 L80 47 Q86 57 82 70 Q76 88 50 88 Q24 88 18 70 Q14 57 20 45Z" fill="#E9A46E" />
+    <path d="M25 23 L29 42 L42 33Z M75 23 L71 42 L58 33Z" fill="#F6C6C0" />
+    <ellipse cx="38" cy="56" rx="3" ry="4" fill="#342D35"/><ellipse cx="62" cy="56" rx="3" ry="4" fill="#342D35"/>
+    <path d="M46 65 Q50 69 54 65 Q50 73 46 65Z" fill="#A85E62"/>
+    <path d="M23 63 L10 60 M23 69 L11 72 M77 63 L90 60 M77 69 L89 72" stroke="#76594D" strokeWidth="2" strokeLinecap="round"/>
+    <path d="M34 79 Q50 73 66 79" stroke="#FFF4E8" strokeWidth="5" fill="none" strokeLinecap="round"/>
   </svg>
 );
 
@@ -74,11 +77,25 @@ function useTx(user) {
     setTx(JSON.parse(localStorage.getItem(key) || "[]"));
   }, [user.uid]);
   const persist = (list) => { setTx(list); if (!fb) localStorage.setItem(key, JSON.stringify(list)); };
-  const save = async (t) => {
-    const id = t.id || crypto.randomUUID();
-    if (fb) await setDoc(doc(fb.db, "users", user.uid, "transactions", id), { ...t, id });
-    else persist(tx.some((x) => x.id === id) ? tx.map((x) => (x.id === id ? { ...t, id } : x)) : [...tx, { ...t, id }]);
-  };
+ const save = async (t) => {
+  const id = t.id || (
+    globalThis.crypto?.randomUUID?.() ||
+    `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
+
+  if (fb) {
+    await setDoc(
+      doc(fb.db, "users", user.uid, "transactions", id),
+      { ...t, id }
+    );
+  } else {
+    persist(
+      tx.some((x) => x.id === id)
+        ? tx.map((x) => (x.id === id ? { ...t, id } : x))
+        : [...tx, { ...t, id }]
+    );
+  }
+};
   const remove = async (id) => { if (fb) await deleteDoc(doc(fb.db, "users", user.uid, "transactions", id)); else persist(tx.filter((x) => x.id !== id)); };
   return { tx, save, remove };
 }
@@ -171,8 +188,17 @@ function Dashboard({ list, all, ym, actions }) {
   const Act = ({ t }) => (<div className="flex gap-1"><button aria-label="Edit" onClick={() => actions.edit(t)} className="rounded-lg p-2 hover:bg-[#F6F3FF]"><Pencil size={16} /></button><button aria-label="Hapus" onClick={() => confirm("Hapus transaksi ini?") && actions.remove(t.id)} className="rounded-lg p-2 hover:bg-[#FFE9E9]"><Trash2 size={16} /></button></div>);
   return (
     <div className="space-y-4">
+      <section className="relative flex items-center justify-between overflow-hidden rounded-3xl border border-[#E9E2FA] px-5 py-4 shadow-sm sm:px-7" style={{ background: "linear-gradient(110deg, #FFFDF9 0%, #F7F2FF 72%, #FFF1E5 100%)" }}>
+        <div className="relative z-[1] max-w-xl">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-[.16em] text-[#9879C8]">Your cozy finance companion</p>
+          <h2 className="text-lg font-bold sm:text-xl">Meow! Yuk, cek keuanganmu 🐾</h2>
+          <p className="mt-1 text-sm text-[#716A78]">Catat dengan santai, atur uang dengan lebih rapi.</p>
+        </div>
+        <div className="relative mr-1 shrink-0"><span className="absolute -right-2 -top-1 text-xl text-[#D8C9EF]">✦</span><CatMascot size={78} /></div>
+        <span className="pointer-events-none absolute -bottom-5 right-20 text-5xl text-[#E9E0F5] opacity-60">🐾</span>
+      </section>
       <div className="grid gap-3 sm:grid-cols-3">
-        {cards.map(([l, v, I]) => (<div key={l} className="flex items-center gap-3 rounded-2xl p-4" style={{ background: C.cream }}><span className="grid h-10 w-10 place-items-center rounded-xl" style={{ background: C.lilac }}><I size={20} /></span><div><p className="text-xs opacity-70">{l}</p><p className="text-lg font-bold">{rp(v)}</p></div></div>))}
+        {cards.map(([l, v, I], index) => (<div key={l} className="group flex items-center gap-3 rounded-2xl border border-[#E9E2FA] p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md" style={{ background: C.cream }}><span className="grid h-11 w-11 place-items-center rounded-2xl" style={{ background: index === 0 ? "#FFF1E5" : C.lilac }}><I size={20} color={index === 0 ? "#C47B42" : "#8B73E0"} /></span><div><p className="text-xs text-[#81798A]">{l}</p><p className="text-lg font-bold">{rp(v)}</p></div>{index === 0 && <span className="ml-auto text-xl opacity-70">🐱</span>}</div>))}
       </div>
       <div className="flex flex-wrap gap-2">
         <div className="relative min-w-[180px] flex-1"><Search size={16} className="absolute left-3 top-3.5 opacity-50" /><input className={inp + " pl-9"} placeholder="Cari transaksi..." value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -181,7 +207,7 @@ function Dashboard({ list, all, ym, actions }) {
         <button onClick={actions.add} className={btn} style={{ background: C.orange }}><Plus size={16} /> Tambah Transaksi</button>
         <button onClick={() => exportCSV(list, ym)} className={btn + " border border-[#E4DDF7] bg-white"}><Download size={16} /> Ekspor CSV</button>
       </div>
-      {shown.length === 0 && <p className="rounded-2xl p-8 text-center text-sm" style={{ background: C.cream }}>Belum ada transaksi di sini. Klik “Tambah Transaksi” untuk mulai mencatat.</p>}
+      {shown.length === 0 && <div className="flex flex-col items-center rounded-3xl border border-dashed border-[#DCCFF0] px-5 py-9 text-center shadow-sm" style={{ background: C.cream }}><CatMascot size={86} /><p className="mt-2 font-semibold">Meow... belum ada transaksi!</p><p className="mt-1 max-w-sm text-sm text-[#81798A]">Dompetmu masih menunggu cerita. Klik “Tambah Transaksi” untuk mulai mencatat.</p><span className="mt-3 text-sm text-[#B49BD9]">ฅ^•ﻌ•^ฅ</span></div>}
       {shown.length > 0 && (<>
         <div className="hidden overflow-x-auto rounded-2xl md:block" style={{ background: C.cream }}>
           <table className="w-full text-left text-sm">
@@ -209,19 +235,19 @@ function Report({ list, year, month, ym }) {
   const inc = sum(list, "Pemasukan"), out = sum(list, "Pengeluaran"), tot = out || 1;
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl p-4" style={{ background: C.cream }}>
-        <h3 className="mb-2 font-semibold">Pemasukan vs Pengeluaran harian</h3>
+      <div className="rounded-2xl border border-[#E9E2FA] p-4 shadow-sm" style={{ background: C.cream }}>
+        <h3 className="mb-2 flex items-center gap-2 font-semibold">Pemasukan vs Pengeluaran harian <span className="text-sm text-[#B49BD9]">🐾</span></h3>
         <div className="h-64"><ResponsiveContainer><AreaChart data={daily}><CartesianGrid strokeDasharray="3 3" stroke="#E9E2FA" /><XAxis dataKey="hari" fontSize={12} /><YAxis fontSize={12} width={48} tickFormatter={(v) => (v >= 1e6 ? v / 1e6 + "jt" : v >= 1e3 ? v / 1e3 + "rb" : v)} /><Tooltip formatter={(v) => rp(v)} labelFormatter={(l) => "Tanggal " + l} />
           <Area type="monotone" dataKey="Pemasukan" stroke="#8B73E0" fill="#B9A4F2" fillOpacity={0.35} /><Area type="monotone" dataKey="Pengeluaran" stroke={C.orange} fill={C.orange} fillOpacity={0.3} /><Legend /></AreaChart></ResponsiveContainer></div>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl p-4" style={{ background: C.cream }}>
-          <h3 className="mb-2 font-semibold">Pengeluaran per kategori</h3>
+        <div className="rounded-2xl border border-[#E9E2FA] p-4 shadow-sm" style={{ background: C.cream }}>
+          <h3 className="mb-2 flex items-center gap-2 font-semibold">Pengeluaran per kategori <span className="text-sm text-[#B49BD9]">🐾</span></h3>
           {cat.length === 0 ? <p className="py-16 text-center text-sm opacity-70">Belum ada pengeluaran bulan ini.</p> : (<>
             <div className="h-52"><ResponsiveContainer><PieChart><Pie data={cat} dataKey="value" innerRadius={50} outerRadius={80} paddingAngle={2}>{cat.map((_, i) => <Cell key={i} fill={PIE[i % PIE.length]} />)}</Pie><Tooltip formatter={(v) => rp(v)} /></PieChart></ResponsiveContainer></div>
             <ul className="mt-2 space-y-1 text-sm">{cat.map((c, i) => <li key={c.name} className="flex justify-between"><span><i className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: PIE[i % PIE.length] }} />{c.name}</span><span>{Math.round((c.value / tot) * 100)}% • {rp(c.value)}</span></li>)}</ul></>)}
         </div>
-        <div className="rounded-2xl p-4" style={{ background: "#FFF1E0" }}>
+        <div className="rounded-2xl border border-[#F2DEC9] p-4 shadow-sm" style={{ background: "linear-gradient(145deg, #FFF5E9, #FFFDF9)" }}>
           <div className="flex items-center gap-3"><svg width="44" height="44" viewBox="0 0 64 64"><use /><path d="M10 30 L14 8 L28 18 Z M54 30 L50 8 L36 18 Z" fill={C.orange} /><ellipse cx="32" cy="36" rx="22" ry="19" fill={C.orange} /><path d="M24 34 q2-3 4 0 M36 34 q2-3 4 0 M29 41 Q32 44 35 41" stroke={C.ink} strokeWidth="2" fill="none" strokeLinecap="round" /></svg><h3 className="font-semibold">Rekap akhir {BULAN[month]} {year}</h3></div>
           <dl className="mt-4 space-y-2 text-sm"><div className="flex justify-between"><dt>Total Pemasukan</dt><dd className="font-semibold">{rp(inc)}</dd></div><div className="flex justify-between"><dt>Total Pengeluaran</dt><dd className="font-semibold">{rp(out)}</dd></div><div className="flex justify-between border-t border-[#F1D9BC] pt-2 text-base"><dt>Sisa Saldo Akhir</dt><dd className="font-bold">{rp(inc - out)}</dd></div></dl>
           <button onClick={() => exportCSV(list, ym)} className={`${btn} mt-4 w-full bg-white`}><Download size={16} /> Ekspor Laporan CSV</button>
@@ -243,17 +269,17 @@ function Main({ auth }) {
   return (
     <div className="min-h-screen" style={{ background: C.lilac, color: C.ink }}>
       <header className="sticky top-0 z-10 border-b border-[#E9E2FA] backdrop-blur" style={{ background: "rgba(255,253,249,.9)" }}>
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
-          <div className="flex items-center gap-2"><CatLogo size={32} /><b className="text-lg">MeowLedger</b></div>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3">
+          <div className="flex items-center gap-2"><span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#FFF1E5]"><CatLogo size={30} /></span><div><b className="text-lg tracking-tight">MeowLedger</b><p className="hidden text-[10px] tracking-[.12em] text-[#9A8BA8] sm:block">MANAGE MONEY, THE MEOW WAY</p></div></div>
           <nav className="flex rounded-xl bg-[#F6F3FF] p-1">{tab("dashboard", LayoutList, "Transaksi")}{tab("laporan", BarChart3, "Laporan")}</nav>
           <button onClick={auth.logout} aria-label="Keluar" title={auth.user.email} className="rounded-lg p-2 hover:bg-[#F6F3FF]"><LogOut size={18} /></button>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl space-y-4 p-4">
-        <div className="flex items-center justify-center gap-3">
-          <button onClick={() => shift(-1)} aria-label="Bulan sebelumnya" className="rounded-full bg-white p-2"><ChevronLeft size={18} /></button>
-          <h2 className="min-w-[10rem] text-center text-xl font-bold">{BULAN[cur.m]} {cur.y}</h2>
-          <button onClick={() => shift(1)} aria-label="Bulan berikutnya" className="rounded-full bg-white p-2"><ChevronRight size={18} /></button>
+      <main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-5">
+        <div className="mx-auto flex w-fit items-center gap-3 rounded-2xl border border-[#E9E2FA] bg-white/80 px-3 py-2 shadow-sm">
+          <button onClick={() => shift(-1)} aria-label="Bulan sebelumnya" className="rounded-xl p-1.5 transition hover:bg-[#F6F3FF]"><ChevronLeft size={18} /></button>
+          <h2 className="min-w-[10rem] text-center text-base font-bold sm:text-lg">{BULAN[cur.m]} {cur.y}</h2>
+          <button onClick={() => shift(1)} aria-label="Bulan berikutnya" className="rounded-xl p-1.5 transition hover:bg-[#F6F3FF]"><ChevronRight size={18} /></button>
         </div>
         {page === "dashboard" ? <Dashboard list={list} all={tx} ym={ym} actions={{ add: () => setForm({}), edit: (t) => setForm(t), remove }} /> : <Report list={list} year={cur.y} month={cur.m} ym={ym} />}
       </main>
